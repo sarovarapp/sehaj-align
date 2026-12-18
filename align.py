@@ -132,7 +132,9 @@ def run(vid, a):
 if __name__ == '__main__':
     shard, n = int(sys.argv[1]), int(sys.argv[2])
     os.makedirs(f'{HERE}/out', exist_ok=True)
-    mine = PANKTIS[shard::n]
+    only = os.environ.get('ONLY', '').strip()
+    pool = [p for p in PANKTIS if str(p[0]) in only.split(',')] if only else PANKTIS
+    mine = pool[shard::n]
     res = []
     for vid, a in mine:
         t = time.time()

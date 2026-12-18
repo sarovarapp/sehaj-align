@@ -5,6 +5,9 @@ on:
       shards:
         description: number of parallel jobs
         default: '20'
+      only:
+        description: comma-separated verse IDs to redo (empty = all)
+        default: ''
 jobs:
   model:
     runs-on: ubuntu-latest
@@ -36,6 +39,8 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - run: pip install -q --index-url https://download.pytorch.org/whl/cpu torch torchaudio && pip install -q soundfile numpy
       - run: python align.py ${{ matrix.shard }} 20
+        env:
+          ONLY: ${{ inputs.only }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
