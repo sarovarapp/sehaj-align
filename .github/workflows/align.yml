@@ -1,0 +1,64 @@
+name: align
+on:
+  workflow_dispatch:
+    inputs:
+      shards:
+        description: number of parallel jobs
+        default: '20'
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache@v4
+        id: c
+        with:
+          path: ~/.cache/torch/hub/checkpoints
+          key: mms-fa-v1
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: mkdir -p ~/.cache/torch/hub/checkpoints && curl -sL -o ~/.cache/torch/hub/checkpoints/model.pt https://dl.fbaipublicfiles.com/mms/torchaudio/ctc_alignment_mling_uroman/model.pt && ls -la ~/.cache/torch/hub/checkpoints
+  align:
+    needs: model
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/torch/hub/checkpoints
+          key: mms-fa-v1
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: pip install -q --index-url https://download.pytorch.org/whl/cpu torch torchaudio && pip install -q soundfile numpy
+      - run: python align.py ${{ matrix.shard }} 20
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shard-${{ matrix.shard }}
+          path: out/
+  merge:
+    needs: align
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: shards
+      - run: |
+          python3 - <<'EOF'
+          import json, glob
+          r = [x for f in glob.glob('shards/*/*.json') for x in json.load(open(f))]
+          r.sort(key=lambda x: x['verseId'])
+          json.dump(r, open('timings.json', 'w'), ensure_ascii=False, indent=1)
+          ok = [x for x in r if 'start' in x]
+          print(len(r), 'panktis,', len(ok), 'timed,', sum(x['score'] >= 0.5 for x in ok), 'score >= 0.5')
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: timings
+          path: timings.json
